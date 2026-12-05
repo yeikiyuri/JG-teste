@@ -123,7 +123,7 @@ export class WageringService {
       at: now,
     });
     try {
-      return await this.entityManager.transactional(async (em) => {
+      return await this.transactional(async (em) => {
         await this.execute(
           em,
           `insert into wallets (id, player_id, currency, balance, version, created_at, updated_at)
@@ -235,7 +235,7 @@ export class WageringService {
     });
 
     try {
-      const result = await this.entityManager.transactional(async (em) => {
+      const result = await this.transactional(async (em) => {
         await this.execute(
           em,
           'select pg_advisory_xact_lock(hashtextextended(?, 0))',
@@ -570,7 +570,7 @@ export class WageringService {
     );
     let attempted = 0;
     for (const candidate of candidates) {
-      const didAttempt = await this.entityManager.transactional(async (em) => {
+      const didAttempt = await this.transactional(async (em) => {
         const transaction = await this.one<PendingTransactionRow>(
           em,
           `select * from wager_transactions
@@ -1289,7 +1289,9 @@ export class WageringService {
     query: string,
     params: unknown[] = [],
   ): Promise<T[]> {
-    const rows = await em.getConnection().execute<T[]>(query, params, 'all');
+    const rows = await em
+      .getConnection()
+      .execute<T[]>(query, params, 'all', em.getTransactionContext());
     if (!Array.isArray(rows)) {
       throw new Error('Database query did not return rows');
     }
@@ -1310,7 +1312,20 @@ export class WageringService {
     query: string,
     params: unknown[] = [],
   ): Promise<void> {
-    await em.getConnection().execute(query, params, 'run');
+    await em
+      .getConnection()
+      .execute(query, params, 'run', em.getTransactionContext());
+  }
+
+  private async transactional<T>(
+    work: (em: EntityManager) => Promise<T>,
+  ): Promise<T> {
+    const em = this.entityManager.fork();
+    try {
+      return await em.transactional(work);
+    } finally {
+      em.clear();
+    }
   }
 
   private isUniqueViolation(error: unknown): boolean {

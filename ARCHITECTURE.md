@@ -18,9 +18,12 @@ MikroORM owns PostgreSQL connections, transaction boundaries, and versioned
 migrations. The critical writes use parameterized SQL inside
 `EntityManager.transactional()` so PostgreSQL row locks, advisory locks,
 `SKIP LOCKED`, and constraints are explicit.
+Raw SQL helpers pass the active transaction context to MikroORM so every query
+uses the connection held by that transaction.
 
-Each wager locks its wallet with `SELECT ... FOR UPDATE`. Different wallets are
-not serialized. A transaction-scoped PostgreSQL advisory lock on the
+Each use case forks its own EntityManager and locks the wallet with
+`SELECT ... FOR UPDATE`. Different wallets are not serialized. A
+transaction-scoped PostgreSQL advisory lock on the
 idempotency key serializes requests using the same key, including requests
 arriving at separate application instances. A unique database constraint
 remains the final guard. Hash collisions in advisory-lock hashing can only
